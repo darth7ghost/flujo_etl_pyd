@@ -1,0 +1,969 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Flujo de Actualización de Datos (ETL) y Propuesta de Automatización en Azure — Consorcio Paz y Desarrollo</title>
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Google Fonts: Plus Jakarta Sans & Inter -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap" rel="stylesheet" />
+
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'sans-serif'],
+            display: ['Plus Jakarta Sans', 'sans-serif'],
+          },
+          colors: {
+            institucional: {
+              50: '#eff6ff',
+              100: '#dbeafe',
+              200: '#bfdbfe',
+              600: '#2563eb',
+              700: '#1d4ed8',
+              800: '#1e40af',
+              900: '#1e3a8a',
+            },
+            azure: {
+              50: '#f0f9ff',
+              100: '#e0f2fe',
+              200: '#bae6fd',
+              500: '#0ea5e9',
+              600: '#0284c7',
+              700: '#0369a1',
+              800: '#075985',
+            }
+          }
+        }
+      }
+    };
+  </script>
+
+  <style>
+    body {
+      background-color: #f8fafc;
+      color: #0f172a;
+      overflow-x: hidden;
+    }
+    .font-display {
+      font-family: 'Plus Jakarta Sans', sans-serif;
+    }
+    /* Animación sutil en flechas SVG */
+    @keyframes dashFlow {
+      to {
+        stroke-dashoffset: -24;
+      }
+    }
+    .svg-flow-animated {
+      stroke-dasharray: 6, 6;
+      animation: dashFlow 1.4s linear infinite;
+    }
+    .etl-node {
+      transition: transform 0.2s cubic-bezier(0.22, 1, 0.36, 1),
+                  box-shadow 0.2s ease,
+                  border-color 0.2s ease;
+    }
+    .etl-node:hover {
+      transform: translateY(-2px);
+      box-shadow: 0 10px 20px -5px rgba(15, 23, 42, 0.08);
+    }
+    .etl-node-active {
+      ring-width: 3px;
+      transform: translateY(-2px);
+      box-shadow: 0 14px 24px -6px rgba(30, 64, 175, 0.16);
+    }
+  </style>
+</head>
+<body class="antialiased selection:bg-blue-100 selection:text-blue-900">
+
+  <!-- ===================================================================== -->
+  <!-- ENCABEZADO EJECUTIVO                                                  -->
+  <!-- ===================================================================== -->
+  <header class="bg-white border-b border-slate-200 sticky top-0 z-30 shadow-2xs">
+    <div class="max-w-[1540px] mx-auto px-4 sm:px-6 lg:px-8 py-4">
+      <div class="flex flex-col xl:flex-row xl:items-center xl:justify-between gap-4">
+        <div class="max-w-3xl">
+          <div class="flex flex-wrap items-center gap-2">
+            <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-bold bg-blue-50 text-institucional-800 border border-blue-200">
+              Consorcio Paz y Desarrollo • Mercy Corps &bull; ADRI &bull; APODIP
+            </span>
+            <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-slate-100 text-slate-600">
+              Arquitectura de Datos y BI (Workspace MCGT)
+            </span>
+          </div>
+          <h1 class="font-display text-lg sm:text-2xl font-extrabold text-slate-900 tracking-tight mt-1.5 leading-snug">
+            Flujo de Actualización de Datos (ETL) y Propuesta de Automatización en Azure
+          </h1>
+          <p class="text-xs sm:text-sm text-slate-600 mt-1">
+            Mapeo operativo desde la captura móvil en CommCare y evidencias en SharePoint hasta la publicación en Microsoft Fabric (espacio MCGT), junto con el caso de negocio para automatizar mediante Azure.
+          </p>
+        </div>
+
+        <!-- Selector de Vistas -->
+        <nav aria-label="Vistas del flujo de datos" class="flex items-center bg-slate-100 p-1 rounded-xl border border-slate-200 self-start xl:self-center overflow-x-auto max-w-full">
+          <button onclick="switchView('actual')" id="btn-view-actual"
+                  class="view-tab flex items-center gap-2 px-3.5 py-2 rounded-lg text-xs sm:text-sm font-semibold bg-white text-slate-900 shadow-xs transition-all whitespace-nowrap">
+            <span class="w-2.5 h-2.5 rounded-full bg-amber-600"></span>
+            <span>1. Flujo Actual (Manual / Híbrido)</span>
+          </button>
+          <button onclick="switchView('azure')" id="btn-view-azure"
+                  class="view-tab flex items-center gap-2 px-3.5 py-2 rounded-lg text-xs sm:text-sm font-medium text-slate-600 hover:text-slate-900 transition-all whitespace-nowrap">
+            <span class="w-2.5 h-2.5 rounded-full bg-emerald-600"></span>
+            <span>2. Arquitectura Propuesta en Azure</span>
+          </button>
+          <button onclick="switchView('justificacion')" id="btn-view-justificacion"
+                  class="view-tab flex items-center gap-2 px-3.5 py-2 rounded-lg text-xs sm:text-sm font-medium text-slate-600 hover:text-slate-900 transition-all whitespace-nowrap">
+            <span class="w-2.5 h-2.5 rounded-full bg-institucional-800"></span>
+            <span>3. Justificación Ejecutiva (Compra Azure)</span>
+          </button>
+        </nav>
+      </div>
+    </div>
+  </header>
+
+  <main class="max-w-[1540px] mx-auto px-4 sm:px-6 lg:px-8 py-6">
+
+    <!-- =================================================================== -->
+    <!-- VISTA 1: FLUJO ACTUAL (MANUAL / HÍBRIDO)                            -->
+    <!-- =================================================================== -->
+    <section id="view-actual" class="space-y-6">
+      <!-- Barra resumen de estado actual -->
+      <div class="bg-white rounded-2xl border border-slate-200 p-4 shadow-2xs flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+        <div class="flex flex-wrap items-center gap-4 text-xs">
+          <div class="flex items-center gap-2">
+            <span class="w-3 h-3 rounded-sm bg-institucional-800 inline-block"></span>
+            <span class="font-semibold text-slate-700">Ruta A: Flujo Principal (CommCare &rarr; Excel &rarr; Power BI)</span>
+          </div>
+          <div class="flex items-center gap-2">
+            <span class="w-3 h-3 rounded-sm bg-purple-700 inline-block"></span>
+            <span class="font-semibold text-slate-700">Ruta B: Validación de Indicadores (SharePoint Lists por Socio)</span>
+          </div>
+          <div class="flex items-center gap-2">
+            <span class="px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 font-bold border border-amber-300">! Cuello de botella</span>
+            <span class="text-slate-600">Paso manual crítico o dependencia de usuario único</span>
+          </div>
+        </div>
+        <p class="text-xs text-slate-500 font-medium">
+          Haz clic en cualquier bloque del diagrama para ver responsables, tiempos y riesgos operativos &rarr;
+        </p>
+      </div>
+
+      <!-- Grid: Diagrama ETL (8 cols) + Inspector de Nodo (4 cols) -->
+      <div class="grid grid-cols-1 xl:grid-cols-12 gap-6 items-start">
+
+        <!-- LIENZO DIAGRAMA ETL ACTUAL -->
+        <div class="xl:col-span-8 bg-white rounded-2xl border border-slate-200 p-5 sm:p-6 shadow-2xs overflow-x-auto">
+          <div id="actual-canvas" class="relative min-w-[880px]">
+            <!-- Capa SVG dinámica para flechas -->
+            <svg id="svg-actual" class="absolute inset-0 w-full h-full pointer-events-none z-10"></svg>
+
+            <!-- Encabezados de las 4 Etapas ETL -->
+            <div class="grid grid-cols-4 gap-5 mb-5 relative z-20">
+              <div class="bg-slate-100/90 border border-slate-200 rounded-xl px-3 py-2 text-center">
+                <span class="text-[10px] font-extrabold uppercase tracking-wider text-slate-500 block">Etapa 1</span>
+                <span class="font-display font-bold text-xs sm:text-sm text-slate-800">Extracción y Fuentes</span>
+              </div>
+              <div class="bg-slate-100/90 border border-slate-200 rounded-xl px-3 py-2 text-center">
+                <span class="text-[10px] font-extrabold uppercase tracking-wider text-slate-500 block">Etapa 2</span>
+                <span class="font-display font-bold text-xs sm:text-sm text-slate-800">Transformación / Consolidación</span>
+              </div>
+              <div class="bg-slate-100/90 border border-slate-200 rounded-xl px-3 py-2 text-center">
+                <span class="text-[10px] font-extrabold uppercase tracking-wider text-slate-500 block">Etapa 3</span>
+                <span class="font-display font-bold text-xs sm:text-sm text-slate-800">Carga y Publicación</span>
+              </div>
+              <div class="bg-slate-100/90 border border-slate-200 rounded-xl px-3 py-2 text-center">
+                <span class="text-[10px] font-extrabold uppercase tracking-wider text-slate-500 block">Etapa 4</span>
+                <span class="font-display font-bold text-xs sm:text-sm text-slate-800">Consumo en Consorcio</span>
+              </div>
+            </div>
+
+            <!-- CUERPO DEL DIAGRAMA: RUTA A (ARRIBA) Y RUTA B (ABAJO) -->
+            <div class="space-y-12 relative z-20 py-2">
+
+              <!-- ================= RUTA A: FLUJO PRINCIPAL ================= -->
+              <div>
+                <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-blue-50 border border-blue-200 text-institucional-800 text-xs font-bold mb-3">
+                  <span>RUTA A • Flujo Principal de Datos Operativos (CommCare &rarr; Power BI)</span>
+                </div>
+
+                <div class="grid grid-cols-4 gap-5 items-stretch">
+                  <!-- A1: Captura en Campo -->
+                  <div id="node-a1" onclick="selectActualNode('a1')"
+                       class="etl-node cursor-pointer rounded-2xl border-2 border-blue-200 bg-white p-3.5 flex flex-col justify-between">
+                    <div>
+                      <div class="flex items-center justify-between gap-1 mb-1.5">
+                        <span class="text-[10px] font-bold uppercase px-2 py-0.5 rounded bg-blue-100 text-institucional-800">Origen Móvil</span>
+                        <span class="text-[11px] font-semibold text-slate-400">A1</span>
+                      </div>
+                      <h3 class="font-display font-bold text-slate-900 text-sm">Captura en Campo (CommCare)</h3>
+                      <p class="text-xs text-slate-600 mt-1 leading-snug">
+                        Técnicos de campo registran formularios y casos (27 formularios operativos) y sincronizan con la nube de CommCare HQ.
+                      </p>
+                    </div>
+                    <div class="mt-3 pt-2 border-t border-slate-100 flex items-center justify-between text-[11px]">
+                      <span class="text-slate-500 font-medium">CommCare App</span>
+                      <span class="text-emerald-700 font-semibold">Automático</span>
+                    </div>
+                  </div>
+
+                  <!-- A2: Extracción Manual Excel -->
+                  <div id="node-a2" onclick="selectActualNode('a2')"
+                       class="etl-node cursor-pointer rounded-2xl border-2 border-amber-400 bg-amber-50/40 p-3.5 flex flex-col justify-between">
+                    <div>
+                      <div class="flex items-center justify-between gap-1 mb-1.5">
+                        <span class="text-[10px] font-bold uppercase px-2 py-0.5 rounded bg-amber-100 text-amber-800 border border-amber-300">! Manual</span>
+                        <span class="text-[11px] font-semibold text-slate-400">A2</span>
+                      </div>
+                      <h3 class="font-display font-bold text-slate-900 text-sm">Extracción Manual (Excel .xlsx)</h3>
+                      <p class="text-xs text-slate-600 mt-1 leading-snug">
+                        Descarga manual de exportaciones de casos y formularios desde CommCare HQ en múltiples archivos Excel locales.
+                      </p>
+                    </div>
+                    <div class="mt-3 pt-2 border-t border-amber-200/70 flex items-center justify-between text-[11px]">
+                      <span class="text-slate-600 font-medium">Archivos .xlsx</span>
+                      <span class="text-amber-800 font-bold">Cuello de botella</span>
+                    </div>
+                  </div>
+
+                  <!-- A3: ETL en Power BI Desktop -->
+                  <div id="node-a3" onclick="selectActualNode('a3')"
+                       class="etl-node cursor-pointer rounded-2xl border-2 border-amber-400 bg-white p-3.5 flex flex-col justify-between">
+                    <div>
+                      <div class="flex items-center justify-between gap-1 mb-1.5">
+                        <span class="text-[10px] font-bold uppercase px-2 py-0.5 rounded bg-blue-100 text-institucional-800">ETL Local</span>
+                        <span class="text-[11px] font-semibold text-slate-400">A3</span>
+                      </div>
+                      <h3 class="font-display font-bold text-slate-900 text-sm">Power Query (Power BI Desktop)</h3>
+                      <p class="text-xs text-slate-600 mt-1 leading-snug">
+                        Reemplazo de rutas/archivos Excel, ejecución de consultas ETL, cruce de tablas y clic manual en <em>"Actualizar"</em>.
+                      </p>
+                    </div>
+                    <div class="mt-3 pt-2 border-t border-slate-100 flex items-center justify-between text-[11px]">
+                      <span class="text-slate-500 font-medium">PC Local (.pbix)</span>
+                      <span class="text-amber-800 font-bold">Manual</span>
+                    </div>
+                  </div>
+
+                  <!-- A4: Publicación Microsoft Fabric (MCGT) -->
+                  <div id="node-a4" onclick="selectActualNode('a4')"
+                       class="etl-node cursor-pointer rounded-2xl border-2 border-amber-500 bg-amber-50/50 p-3.5 flex flex-col justify-between">
+                    <div>
+                      <div class="flex items-center justify-between gap-1 mb-1.5">
+                        <span class="text-[10px] font-bold uppercase px-2 py-0.5 rounded bg-amber-100 text-amber-900 border border-amber-300">! 1 Licencia Pro</span>
+                        <span class="text-[11px] font-semibold text-slate-400">A4</span>
+                      </div>
+                      <h3 class="font-display font-bold text-slate-900 text-sm">Microsoft Fabric (Espacio MCGT)</h3>
+                      <p class="text-xs text-slate-600 mt-1 leading-snug">
+                        Republicación manual del tablero al workspace <strong>MCGT</strong>. Solo 1 usuario con cuenta Power BI Pro tiene acceso de carga.
+                      </p>
+                    </div>
+                    <div class="mt-3 pt-2 border-t border-amber-200/70 flex items-center justify-between text-[11px]">
+                      <span class="text-slate-600 font-medium">Workspace MCGT</span>
+                      <span class="text-amber-900 font-bold">Punto único fallo</span>
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              <!-- ================= RUTA B: FLUJO ALTERNATIVO / INDICADORES ================= -->
+              <div>
+                <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-purple-50 border border-purple-200 text-purple-800 text-xs font-bold mb-3">
+                  <span>RUTA B • Flujo Alternativo de Medición y Validación de Indicadores (SharePoint Lists)</span>
+                </div>
+
+                <div class="grid grid-cols-4 gap-5 items-stretch">
+                  <!-- B1: Fuentes Mixtas + Carpetas SharePoint -->
+                  <div id="node-b1" onclick="selectActualNode('b1')"
+                       class="etl-node cursor-pointer rounded-2xl border-2 border-purple-200 bg-white p-3.5 flex flex-col justify-between">
+                    <div>
+                      <div class="flex items-center justify-between gap-1 mb-1.5">
+                        <span class="text-[10px] font-bold uppercase px-2 py-0.5 rounded bg-purple-100 text-purple-800">Evidencias</span>
+                        <span class="text-[11px] font-semibold text-slate-400">B1</span>
+                      </div>
+                      <h3 class="font-display font-bold text-slate-900 text-sm">CommCare + Carpetas SharePoint</h3>
+                      <p class="text-xs text-slate-600 mt-1 leading-snug">
+                        Cruce entre datos recolectados en CommCare y medios de verificación (actas, listados, planos) alojados en carpetas por socio.
+                      </p>
+                    </div>
+                    <div class="mt-3 pt-2 border-t border-slate-100 flex items-center justify-between text-[11px]">
+                      <span class="text-slate-500 font-medium">Verificación documental</span>
+                      <span class="text-purple-700 font-semibold">3 carpetas socio</span>
+                    </div>
+                  </div>
+
+                  <!-- B2: SharePoint Lists por Socio -->
+                  <div id="node-b2" onclick="selectActualNode('b2')"
+                       class="etl-node cursor-pointer rounded-2xl border-2 border-purple-300 bg-purple-50/40 p-3.5 flex flex-col justify-between">
+                    <div>
+                      <div class="flex items-center justify-between gap-1 mb-1.5">
+                        <span class="text-[10px] font-bold uppercase px-2 py-0.5 rounded bg-purple-100 text-purple-800">Consorcio</span>
+                        <span class="text-[11px] font-semibold text-slate-400">B2</span>
+                      </div>
+                      <h3 class="font-display font-bold text-slate-900 text-sm">SharePoint Lists (3 Socios)</h3>
+                      <p class="text-xs text-slate-600 mt-1 leading-snug">
+                        Actualización de tres listas estructuradas independientes para consolidar metas e indicadores validados:
+                      </p>
+                      <div class="mt-2 flex flex-wrap gap-1">
+                        <span class="text-[10px] font-bold px-2 py-0.5 rounded bg-white border border-purple-200 text-purple-900">Mercy Corps</span>
+                        <span class="text-[10px] font-bold px-2 py-0.5 rounded bg-white border border-purple-200 text-purple-900">ADRI</span>
+                        <span class="text-[10px] font-bold px-2 py-0.5 rounded bg-white border border-purple-200 text-purple-900">APODIP</span>
+                      </div>
+                    </div>
+                    <div class="mt-3 pt-2 border-t border-purple-200/70 flex items-center justify-between text-[11px]">
+                      <span class="text-slate-600 font-medium">3 Listas SharePoint</span>
+                      <span class="text-amber-800 font-bold">Carga manual</span>
+                    </div>
+                  </div>
+
+                  <!-- B3: Sincronización en Power BI Desktop -->
+                  <div id="node-b3" onclick="selectActualNode('b3')"
+                       class="etl-node cursor-pointer rounded-2xl border-2 border-purple-300 bg-white p-3.5 flex flex-col justify-between">
+                    <div>
+                      <div class="flex items-center justify-between gap-1 mb-1.5">
+                        <span class="text-[10px] font-bold uppercase px-2 py-0.5 rounded bg-purple-100 text-purple-800">Conector SP</span>
+                        <span class="text-[11px] font-semibold text-slate-400">B3</span>
+                      </div>
+                      <h3 class="font-display font-bold text-slate-900 text-sm">Sincronización en Power BI Desktop</h3>
+                      <p class="text-xs text-slate-600 mt-1 leading-snug">
+                        Conexión de las 3 listas de SharePoint al modelo de Power BI Desktop, actualización local y republicación manual hacia MCGT.
+                      </p>
+                    </div>
+                    <div class="mt-3 pt-2 border-t border-slate-100 flex items-center justify-between text-[11px]">
+                      <span class="text-slate-500 font-medium">Unión de 3 socios</span>
+                      <span class="text-amber-800 font-bold">Republicación</span>
+                    </div>
+                  </div>
+
+                  <!-- B4: Tableros de Avance de Indicadores -->
+                  <div id="node-b4" onclick="selectActualNode('b4')"
+                       class="etl-node cursor-pointer rounded-2xl border-2 border-emerald-300 bg-emerald-50/40 p-3.5 flex flex-col justify-between">
+                    <div>
+                      <div class="flex items-center justify-between gap-1 mb-1.5">
+                        <span class="text-[10px] font-bold uppercase px-2 py-0.5 rounded bg-emerald-100 text-emerald-800">Resultado</span>
+                        <span class="text-[11px] font-semibold text-slate-400">B4</span>
+                      </div>
+                      <h3 class="font-display font-bold text-slate-900 text-sm">Tableros de Avance (Consorcio)</h3>
+                      <p class="text-xs text-slate-600 mt-1 leading-snug">
+                        Visualización consolidada del avance de indicadores para gerencia, donante y equipos técnicos de Mercy Corps, ADRI y APODIP.
+                      </p>
+                    </div>
+                    <div class="mt-3 pt-2 border-t border-emerald-200/70 flex items-center justify-between text-[11px]">
+                      <span class="text-slate-600 font-medium">Fabric / Power BI</span>
+                      <span class="text-emerald-800 font-bold">Bajo demanda</span>
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+            </div>
+          </div>
+        </div>
+
+        <!-- PANEL INSPECTOR LATERAL -->
+        <aside id="actual-inspector" class="xl:col-span-4 bg-white rounded-2xl border border-slate-200 p-5 shadow-2xs sticky top-32">
+          <!-- Renderizado dinámicamente -->
+        </aside>
+      </div>
+    </section>
+
+    <!-- =================================================================== -->
+    <!-- VISTA 2: ARQUITECTURA PROPUESTA EN AZURE (AUTOMATIZADA)             -->
+    <!-- =================================================================== -->
+    <section id="view-azure" class="hidden space-y-6">
+      <div class="bg-gradient-to-r from-slate-900 via-institucional-900 to-azure-800 rounded-2xl p-6 text-white shadow-sm">
+        <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+          <div class="max-w-3xl">
+            <span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold bg-emerald-500/20 text-emerald-200 border border-emerald-400/30">
+              Arquitectura Objetivo • Cero Descargas Manuales de Excel
+            </span>
+            <h2 class="font-display text-xl sm:text-2xl font-extrabold mt-2">
+              Flujo Automatizado en la Nube con Microsoft Azure + Microsoft Fabric
+            </h2>
+            <p class="text-xs sm:text-sm text-blue-100 mt-1 leading-relaxed">
+              Al incorporar un servidor ligero/contenedor y una base de datos <strong>Azure SQL Database</strong> como puente intermedio, CommCare alimenta la base de datos automáticamente y Microsoft Fabric (MCGT) se actualiza solo mediante <em>Scheduled Refresh</em>.
+            </p>
+          </div>
+          <div class="bg-white/10 backdrop-blur-xs border border-white/15 rounded-xl p-3.5 shrink-0">
+            <div class="text-[11px] uppercase tracking-wider text-blue-200 font-bold">Frecuencia de actualización</div>
+            <div class="font-display text-xl font-extrabold text-emerald-300 mt-0.5">Automática (Diaria / Horaria)</div>
+            <div class="text-xs text-blue-100">Sin abrir Power BI Desktop</div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Diagrama de Arquitectura Futura en 4 Bloques Conectados -->
+      <div class="bg-white rounded-2xl border border-slate-200 p-6 shadow-2xs overflow-x-auto">
+        <div id="azure-canvas" class="relative min-w-[880px]">
+          <svg id="svg-azure" class="absolute inset-0 w-full h-full pointer-events-none z-10"></svg>
+
+          <div class="grid grid-cols-4 gap-6 items-center relative z-20 py-4">
+            <!-- Paso 1 Azure: Fuentes -->
+            <div class="space-y-4">
+              <div id="az-src-commcare" class="rounded-2xl border-2 border-blue-200 bg-blue-50/40 p-4">
+                <span class="text-[10px] font-bold uppercase px-2 py-0.5 rounded bg-blue-100 text-institucional-800">Fuente 1 • Operativa</span>
+                <h3 class="font-display font-bold text-slate-900 text-sm mt-2">CommCare HQ (API / DET)</h3>
+                <p class="text-xs text-slate-600 mt-1">
+                  Datos sincronizados desde campo disponibles en tiempo real vía API oficial de Dimagi.
+                </p>
+              </div>
+
+              <div id="az-src-sp" class="rounded-2xl border-2 border-purple-200 bg-purple-50/40 p-4">
+                <span class="text-[10px] font-bold uppercase px-2 py-0.5 rounded bg-purple-100 text-purple-800">Fuente 2 • Consorcio</span>
+                <h3 class="font-display font-bold text-slate-900 text-sm mt-2">SharePoint Lists y Carpetas</h3>
+                <p class="text-xs text-slate-600 mt-1">
+                  Listas de validación y medios de verificación de <strong>Mercy Corps, ADRI y APODIP</strong>.
+                </p>
+              </div>
+            </div>
+
+            <!-- Paso 2 Azure: Motor de Extracción -->
+            <div id="az-engine" class="rounded-2xl border-2 border-azure-500 bg-azure-50/60 p-4 shadow-xs">
+              <div class="flex items-center justify-between mb-1.5">
+                <span class="text-[10px] font-extrabold uppercase px-2.5 py-0.5 rounded-full bg-azure-600 text-white">Nuevo • Azure</span>
+                <span class="text-xs font-bold text-azure-800">ETL Automático</span>
+              </div>
+              <h3 class="font-display font-bold text-slate-900 text-base">CommCare Data Export Tool (DET) / Azure Functions</h3>
+              <p class="text-xs text-slate-700 mt-1.5 leading-relaxed">
+                Servicio programado en Azure (VM ligera Linux/Windows o Container Instance) que consulta incrementalmente solo los registros nuevos o modificados desde CommCare sin descargar archivos Excel.
+              </p>
+              <div class="mt-3 pt-2.5 border-t border-azure-200 text-[11px] font-semibold text-azure-900">
+                ✓ Ejecución nocturna o cada 4 horas
+              </div>
+            </div>
+
+            <!-- Paso 3 Azure: Repositorio Central -->
+            <div id="az-sql" class="rounded-2xl border-2 border-emerald-500 bg-emerald-50/50 p-4 shadow-xs">
+              <div class="flex items-center justify-between mb-1.5">
+                <span class="text-[10px] font-extrabold uppercase px-2.5 py-0.5 rounded-full bg-emerald-600 text-white">Nuevo • Núcleo Cloud</span>
+                <span class="text-xs font-bold text-emerald-800">Base Relacional</span>
+              </div>
+              <h3 class="font-display font-bold text-slate-900 text-base">Azure SQL Database</h3>
+              <p class="text-xs text-slate-700 mt-1.5 leading-relaxed">
+                Repositorio único, seguro y respaldado donde se almacenan todas las tablas limpias de casos, formularios y vistas consolidadas por socio del consorcio.
+              </p>
+              <ul class="mt-2.5 space-y-1 text-[11px] text-slate-700">
+                <li>• Respaldos automáticos Point-in-Time</li>
+                <li>• Esquema unificado para los 3 socios</li>
+                <li>• Conexión nativa directa con Fabric</li>
+              </ul>
+            </div>
+
+            <!-- Paso 4 Azure: Microsoft Fabric MCGT -->
+            <div id="az-fabric" class="rounded-2xl border-2 border-institucional-600 bg-white p-4 shadow-xs">
+              <div class="flex items-center justify-between mb-1.5">
+                <span class="text-[10px] font-extrabold uppercase px-2.5 py-0.5 rounded-full bg-institucional-800 text-white">Destino Final</span>
+                <span class="text-xs font-bold text-emerald-700">Auto-Refresh</span>
+              </div>
+              <h3 class="font-display font-bold text-slate-900 text-base">Microsoft Fabric (Workspace MCGT)</h3>
+              <p class="text-xs text-slate-700 mt-1.5 leading-relaxed">
+                El modelo semántico en la nube se conecta directo a <strong>Azure SQL Database</strong> y a <strong>SharePoint Online</strong> mediante actualización programada (<em>Scheduled Refresh</em>).
+              </p>
+              <div class="mt-3 pt-2.5 border-t border-slate-100 text-[11px] font-semibold text-emerald-700">
+                ✓ Elimina la dependencia de subir .pbix manuales
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Resumen de mejoras clave debajo del diagrama Azure -->
+        <div class="mt-6 pt-5 border-t border-slate-100 grid grid-cols-1 md:grid-cols-3 gap-4 text-xs">
+          <div class="bg-slate-50 rounded-xl p-3.5 border border-slate-200/80">
+            <span class="font-bold text-slate-900 block mb-1">1. Sin descargas ni reemplazo de Excel</span>
+            <p class="text-slate-600 leading-relaxed">El <em>CommCare Data Export Tool</em> sincroniza únicamente los cambios incrementales directamente hacia Azure SQL.</p>
+          </div>
+          <div class="bg-slate-50 rounded-xl p-3.5 border border-slate-200/80">
+            <span class="font-bold text-slate-900 block mb-1">2. Continuidad operativa garantizada</span>
+            <p class="text-slate-600 leading-relaxed">La actualización del espacio <strong>MCGT</strong> ocurre en la nube de forma programada, incluso si el especialista BI está en gira de campo o de vacaciones.</p>
+          </div>
+          <div class="bg-slate-50 rounded-xl p-3.5 border border-slate-200/80">
+            <span class="font-bold text-slate-900 block mb-1">3. Gobernanza para Mercy Corps, ADRI y APODIP</span>
+            <p class="text-slate-600 leading-relaxed">Vistas SQL estandarizadas cruzan los datos operativos de campo con las SharePoint Lists de validación de cada organización.</p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- =================================================================== -->
+    <!-- VISTA 3: JUSTIFICACIÓN EJECUTIVA PARA COMPRA DE AZURE               -->
+    <!-- =================================================================== -->
+    <section id="view-justificacion" class="hidden space-y-6">
+      <!-- Encabezado de Sección + Botón Copiar Memorándum -->
+      <div class="bg-white rounded-2xl border border-slate-200 p-6 shadow-2xs flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+        <div class="max-w-3xl">
+          <span class="text-xs font-bold uppercase tracking-wider text-institucional-800">Caso de Negocio y Continuidad Operativa</span>
+          <h2 class="font-display text-xl sm:text-2xl font-extrabold text-slate-900 mt-1">
+            ¿Por qué el Consorcio necesita infraestructura en Microsoft Azure?
+          </h2>
+          <p class="text-sm text-slate-600 mt-1">
+            Argumentos técnicos y operativos para gestionar la aprobación de servicios en Azure ante gerencia y administración.
+          </p>
+        </div>
+
+        <div class="flex flex-col items-start lg:items-end gap-2 shrink-0">
+          <button onclick="copyExecutiveSummary()" id="btn-copy-memo"
+                  class="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-institucional-800 hover:bg-institucional-900 text-white font-semibold text-xs sm:text-sm shadow-xs transition-all cursor-pointer">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 5H6a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2v-1M8 5a2 2 0 002 2h2a2 2 0 002-2M8 5a2 2 0 012-2h2a2 2 0 012 2m0 0h2a2 2 0 012 2v3m2 4H10m0 0l3-3m-3 3l3 3" />
+            </svg>
+            <span>Copiar resumen ejecutivo para solicitud de compra</span>
+          </button>
+          <span id="copy-feedback" class="text-xs font-semibold text-emerald-700 hidden">
+            ✓ Resumen copiado al portapapeles listo para pegar en correo o memo
+          </span>
+        </div>
+      </div>
+
+      <!-- 4 TARJETAS DE IMPACTO / CUELLOS DE BOTELLA ACTUALES -->
+      <div class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-4">
+        <div class="bg-white rounded-2xl border border-slate-200 p-5 shadow-2xs border-t-4 border-t-amber-500">
+          <span class="text-[11px] font-extrabold uppercase tracking-wider text-amber-700">Riesgo 1 • Punto Único de Falla</span>
+          <h3 class="font-display font-bold text-slate-900 text-base mt-1.5">Dependencia de una sola PC y 1 licencia Pro</h3>
+          <p class="text-xs text-slate-600 mt-2 leading-relaxed">
+            Actualmente todo el flujo pasa por una sola estación de trabajo local (Power BI Desktop) y una única cuenta Power BI Pro con permisos de subida al workspace <strong>MCGT</strong>. Si ese equipo falla o el responsable está ausente, los tableros se detienen.
+          </p>
+        </div>
+
+        <div class="bg-white rounded-2xl border border-slate-200 p-5 shadow-2xs border-t-4 border-t-amber-500">
+          <span class="text-[11px] font-extrabold uppercase tracking-wider text-amber-700">Riesgo 2 • Carga Operativa Manual</span>
+          <h3 class="font-display font-bold text-slate-900 text-base mt-1.5">Descargas repetitivas de Excel desde CommCare</h3>
+          <p class="text-xs text-slate-600 mt-2 leading-relaxed">
+            Descargar, renombrar y reemplazar manualmente múltiples archivos Excel de los 27 formularios consume horas valiosas del equipo de Monitoreo y Evaluación cada semana y eleva el riesgo de desincronización o error humano.
+          </p>
+        </div>
+
+        <div class="bg-white rounded-2xl border border-slate-200 p-5 shadow-2xs border-t-4 border-t-purple-600">
+          <span class="text-[11px] font-extrabold uppercase tracking-wider text-purple-700">Riesgo 3 • Trazabilidad del Consorcio</span>
+          <h3 class="font-display font-bold text-slate-900 text-base mt-1.5">Consolidación de Mercy Corps, ADRI y APODIP</h3>
+          <p class="text-xs text-slate-600 mt-2 leading-relaxed">
+            Cruzar la operación diaria de CommCare con las 3 SharePoint Lists de validación y sus carpetas de medios de verificación requiere republicaciones manuales constantes para mantener auditables los indicadores.
+          </p>
+        </div>
+
+        <div class="bg-white rounded-2xl border border-slate-200 p-5 shadow-2xs border-t-4 border-t-institucional-700">
+          <span class="text-[11px] font-extrabold uppercase tracking-wider text-institucional-700">Riesgo 4 • Oportunidad de Decisión</span>
+          <h3 class="font-display font-bold text-slate-900 text-base mt-1.5">Latencia en Microsoft Fabric</h3>
+          <p class="text-xs text-slate-600 mt-2 leading-relaxed">
+            Sin una base de datos intermedia en la nube (Azure SQL), Microsoft Fabric no puede ejecutar actualizaciones automáticas programadas (<em>Scheduled Refresh</em>) hacia CommCare, retrasando la visibilidad gerencial.
+          </p>
+        </div>
+      </div>
+
+      <!-- TABLA COMPARATIVA: PROCESO ACTUAL VS CON AZURE -->
+      <div class="bg-white rounded-2xl border border-slate-200 p-6 shadow-2xs overflow-x-auto">
+        <h3 class="font-display text-lg font-bold text-slate-900 mb-4">
+          Comparativa Operativa: Flujo Manual Actual vs. Arquitectura Automatizada en Azure
+        </h3>
+        <table class="w-full text-left border-collapse min-w-[720px]">
+          <thead>
+            <tr class="border-b border-slate-200 bg-slate-50 text-xs font-extrabold uppercase tracking-wider text-slate-600">
+              <th class="py-3.5 px-4 rounded-tl-xl">Dimensión Operativa</th>
+              <th class="py-3.5 px-4 text-amber-900">Proceso Actual (Manual / Híbrido)</th>
+              <th class="py-3.5 px-4 text-emerald-900 rounded-tr-xl">Proceso con Azure (Automatizado)</th>
+            </tr>
+          </thead>
+          <tbody class="divide-y divide-slate-100 text-xs sm:text-sm">
+            <tr>
+              <td class="py-3.5 px-4 font-bold text-slate-800">Extracción desde CommCare</td>
+              <td class="py-3.5 px-4 text-slate-600">Descarga manual de archivos Excel (.xlsx) caso por caso / formulario por formulario.</td>
+              <td class="py-3.5 px-4 text-slate-800 font-medium bg-emerald-50/30">Sincronización incremental automática vía CommCare Data Export Tool / API hacia Azure SQL.</td>
+            </tr>
+            <tr>
+              <td class="py-3.5 px-4 font-bold text-slate-800">Publicación en Microsoft Fabric (MCGT)</td>
+              <td class="py-3.5 px-4 text-slate-600">Manual desde Power BI Desktop; depende de 1 sola computadora y 1 cuenta Power BI Pro.</td>
+              <td class="py-3.5 px-4 text-slate-800 font-medium bg-emerald-50/30">Actualización programada (<em>Scheduled Refresh</em>) directa en la nube sin abrir Power BI Desktop.</td>
+            </tr>
+            <tr>
+              <td class="py-3.5 px-4 font-bold text-slate-800">Integración SharePoint (3 Socios)</td>
+              <td class="py-3.5 px-4 text-slate-600">Requiere abrir el archivo local y republicar cada vez que Mercy Corps, ADRI o APODIP actualizan sus listas.</td>
+              <td class="py-3.5 px-4 text-slate-800 font-medium bg-emerald-50/30">Conectividad nube-a-nube entre SharePoint Online, Azure SQL y Fabric en cada ciclo programado.</td>
+            </tr>
+            <tr>
+              <td class="py-3.5 px-4 font-bold text-slate-800">Seguridad, Respaldo y Auditoría</td>
+              <td class="py-3.5 px-4 text-slate-600">Archivos intermedios dispersos en carpetas locales; sin historial transaccional centralizado.</td>
+              <td class="py-3.5 px-4 text-slate-800 font-medium bg-emerald-50/30">Base de datos centralizada con cifrado, control de acceso por roles y respaldos automáticos diarios.</td>
+            </tr>
+            <tr>
+              <td class="py-3.5 px-4 font-bold text-slate-800">Continuidad Operativa</td>
+              <td class="py-3.5 px-4 text-slate-600">Vulnerable a ausencias, fallos de equipo local o cortes de energía/internet en oficina.</td>
+              <td class="py-3.5 px-4 text-slate-800 font-medium bg-emerald-50/30">Alta disponibilidad 24/7 en la nube de Microsoft Azure; el equipo técnico se enfoca en análisis y calidad.</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <!-- DIMENSIONAMIENTO PRÁCTICO SOLICITADO EN AZURE -->
+      <div class="bg-white rounded-2xl border border-slate-200 p-6 shadow-2xs">
+        <div class="flex flex-col md:flex-row md:items-center justify-between gap-2 pb-4 border-b border-slate-100">
+          <div>
+            <span class="text-xs font-bold uppercase tracking-wider text-azure-700">Especificación Técnica para Adquisiciones / TI</span>
+            <h3 class="font-display text-lg font-bold text-slate-900 mt-0.5">
+              Componentes Sugeridos en Azure (Arquitectura Ligera y de Costo Controlado)
+            </h3>
+          </div>
+          <span class="inline-flex items-center px-3 py-1 rounded-full text-xs font-bold bg-azure-50 text-azure-800 border border-azure-200 self-start">
+            Compatible con ecosistema Microsoft 365 / Fabric existente
+          </span>
+        </div>
+
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-5 mt-5">
+          <div class="rounded-xl border border-slate-200 bg-slate-50/70 p-4">
+            <div class="text-xs font-extrabold uppercase text-azure-800">Componente 1 • Almacenamiento</div>
+            <h4 class="font-display font-bold text-slate-900 text-base mt-1">Azure SQL Database (Nivel Básico / S0-S1)</h4>
+            <p class="text-xs text-slate-600 mt-1.5 leading-relaxed">
+              Base de datos relacional administrada para alojar las tablas de casos y formularios de CommCare y vistas consolidadas de indicadores del consorcio. Incluye respaldos automáticos y conexión nativa con Microsoft Fabric.
+            </p>
+          </div>
+
+          <div class="rounded-xl border border-slate-200 bg-slate-50/70 p-4">
+            <div class="text-xs font-extrabold uppercase text-azure-800">Componente 2 • Ejecución ETL</div>
+            <h4 class="font-display font-bold text-slate-900 text-base mt-1">Azure Virtual Machine ligera (Serie B) o Container Instance</h4>
+            <p class="text-xs text-slate-600 mt-1.5 leading-relaxed">
+              Instancia de bajo consumo programada para ejecutar automáticamente la herramienta oficial <strong>CommCare Data Export Tool (DET)</strong> y scripts de sincronización hacia Azure SQL sin requerir intervención manual.
+            </p>
+          </div>
+
+          <div class="rounded-xl border border-slate-200 bg-slate-50/70 p-4">
+            <div class="text-xs font-extrabold uppercase text-azure-800">Componente 3 • Integración</div>
+            <h4 class="font-display font-bold text-slate-900 text-base mt-1">Conector Nativo hacia Fabric (Workspace MCGT)</h4>
+            <p class="text-xs text-slate-600 mt-1.5 leading-relaxed">
+              Permite que los tableros ya publicados en el espacio <strong>MCGT</strong> de Microsoft Fabric refresquen tanto Azure SQL como las 3 SharePoint Lists de Mercy Corps, ADRI y APODIP de manera desatendida.
+            </p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+  </main>
+
+  <script>
+    // =========================================================================
+    // DATOS DETALLADOS DE LOS NODOS DEL FLUJO ACTUAL (VISTA 1)
+    // =========================================================================
+    const ACTUAL_NODES = {
+      a1: {
+        id: 'a1',
+        route: 'Ruta A • Flujo Principal',
+        badgeClass: 'bg-blue-100 text-institucional-800',
+        title: 'A1. Captura en Campo (CommCare)',
+        stage: 'Etapa 1: Extracción y Fuentes',
+        whatHappens: 'Los técnicos de campo del consorcio recolectan información en dispositivos móviles utilizando los 27 formularios operativos de la aplicación Paz y Desarrollo y sincronizan los datos con CommCare HQ.',
+        who: 'Técnicos de campo y facilitadores de Mercy Corps, ADRI y APODIP.',
+        tools: 'App móvil CommCare (Android) + Servidor nube CommCare HQ.',
+        timeCost: 'Continuo en campo (sincronización móvil diaria/semanal).',
+        risk: 'Bajo en captura (CommCare opera offline), pero los datos quedan encapsulados en CommCare HQ hasta que alguien los exporta manualmente.'
+      },
+      a2: {
+        id: 'a2',
+        route: 'Ruta A • Flujo Principal',
+        badgeClass: 'bg-amber-100 text-amber-800',
+        title: 'A2. Extracción Manual en Excel (.xlsx)',
+        stage: 'Etapa 1 &rarr; 2: Descarga Manual',
+        whatHappens: 'El especialista de datos ingresa manualmente a CommCare HQ, ejecuta las configuraciones de exportación y descarga múltiples archivos Excel (.xlsx) de casos y formularios hacia carpetas locales.',
+        who: 'Especialista de Monitoreo, Evaluación y Gestión de Datos.',
+        tools: 'Navegador web + Exportaciones Excel de CommCare HQ.',
+        timeCost: '1.5 a 3 horas por ciclo de actualización (descarga, verificación y renombrado).',
+        risk: 'ALTO (Cuello de botella): Proceso 100% manual y repetitivo. Cualquier cambio de nombre o columna en un archivo Excel puede romper las consultas siguientes.'
+      },
+      a3: {
+        id: 'a3',
+        route: 'Ruta A • Flujo Principal',
+        badgeClass: 'bg-blue-100 text-institucional-800',
+        title: 'A3. ETL en Power Query (Power BI Desktop)',
+        stage: 'Etapa 2: Transformación y Modelado',
+        whatHappens: 'Se abre el archivo maestro (.pbix) en una computadora local, se apunta a los nuevos Excel descargados y se ejecuta manualmente la actualización de Power Query para limpiar, cruzar y modelar las tablas.',
+        who: 'Especialista de Datos / BI (estación de trabajo local).',
+        tools: 'Power BI Desktop + Power Query (M) + DAX.',
+        timeCost: '30 a 60 minutos de procesamiento local y revisión de integridad.',
+        risk: 'MEDIO-ALTO: Depende del rendimiento de una computadora local y de que el especialista esté disponible para ejecutar la actualización.'
+      },
+      a4: {
+        id: 'a4',
+        route: 'Ruta A • Flujo Principal',
+        badgeClass: 'bg-amber-100 text-amber-900',
+        title: 'A4. Publicación en Microsoft Fabric (Workspace MCGT)',
+        stage: 'Etapa 3 &rarr; 4: Carga y Publicación',
+        whatHappens: 'Desde Power BI Desktop se presiona "Publicar" para sobrescribir el modelo semántico y los reportes dentro del espacio organizacional MCGT en Microsoft Fabric.',
+        who: 'Únicamente 1 usuario autorizado con licencia Power BI Pro y permisos de escritura en MCGT.',
+        tools: 'Power BI Pro + Microsoft Fabric (Workspace MCGT).',
+        timeCost: '15 a 30 minutos por publicación y validación visual en la nube.',
+        risk: 'CRÍTICO (Punto único de falla): Solo una persona tiene cuenta Pro y permisos de carga en MCGT. Si ese usuario no está disponible, ningún tablero del consorcio puede actualizarse.'
+      },
+      b1: {
+        id: 'b1',
+        route: 'Ruta B • Validación de Indicadores',
+        badgeClass: 'bg-purple-100 text-purple-800',
+        title: 'B1. Fuentes Mixtas: CommCare + Carpetas SharePoint',
+        stage: 'Etapa 1: Verificación Documental',
+        whatHappens: 'Para reportar indicadores formales del proyecto, se contrastan los registros recolectados en CommCare contra los medios de verificación físicos/digitales (actas, listados de asistencia, planos, acuerdos) subidos a carpetas de SharePoint organizadas por miembro del consorcio.',
+        who: 'Equipos técnicos y especialistas de M&E de cada organización socia.',
+        tools: 'CommCare HQ + Bibliotecas de documentos de SharePoint Online.',
+        timeCost: 'Revisión continua según cierre de actividades y metas mensuales/trimestrales.',
+        risk: 'MEDIO: Requiere verificación humana cruzada entre el dato digital y el respaldo documental antes de dar por válido un indicador.'
+      },
+      b2: {
+        id: 'b2',
+        route: 'Ruta B • Validación de Indicadores',
+        badgeClass: 'bg-purple-100 text-purple-800',
+        title: 'B2. SharePoint Lists por Miembro (Mercy Corps, ADRI, APODIP)',
+        stage: 'Etapa 2: Consolidación por Socio',
+        whatHappens: 'Se crearon tres SharePoint Lists independientes —una para Mercy Corps, una para ADRI y una para APODIP— donde se registran y actualizan los avances validados de indicadores por cada organización.',
+        who: 'Puntos focales de M&E de Mercy Corps, ADRI y APODIP.',
+        tools: 'Microsoft SharePoint Lists (3 listas estructuradas).',
+        timeCost: 'Actualización periódica según avances reportados por cada socio.',
+        risk: 'MEDIO: Mantener 3 listas separadas exige disciplina de estandarización para que al unirlas en Power BI no existan diferencias de formato.'
+      },
+      b3: {
+        id: 'b3',
+        route: 'Ruta B • Validación de Indicadores',
+        badgeClass: 'bg-purple-100 text-purple-800',
+        title: 'B3. Sincronización de Listas en Power BI Desktop',
+        stage: 'Etapa 3: Integración y Republicación',
+        whatHappens: 'Power BI Desktop se conecta a las tres listas de SharePoint, unifica los avances de los tres socios y requiere sincronizar manualmente y volver a publicar hacia el espacio MCGT para que los cambios sean visibles.',
+        who: 'Especialista de Datos / BI (con licencia Power BI Pro).',
+        tools: 'Conector SharePoint Online List en Power BI Desktop + Fabric MCGT.',
+        timeCost: '30 a 45 minutos por ciclo de sincronización y republicación.',
+        risk: 'ALTO: Aunque los socios actualicen sus SharePoint Lists, los gerentes no ven el cambio en Fabric hasta que se ejecute la republicación manual desde Desktop.'
+      },
+      b4: {
+        id: 'b4',
+        route: 'Ruta B • Validación de Indicadores',
+        badgeClass: 'bg-emerald-100 text-emerald-800',
+        title: 'B4. Tableros de Avance de Indicadores (Consorcio)',
+        stage: 'Etapa 4: Consumo Gerencial y Técnico',
+        whatHappens: 'Directivos, gerencia y equipos técnicos consultan en Microsoft Fabric / Power BI el cumplimiento de metas e indicadores consolidados del consorcio Paz y Desarrollo.',
+        who: 'Gerencia del programa, coordinadores de componente y socios (Mercy Corps, ADRI, APODIP).',
+        tools: 'Microsoft Fabric / Power BI Service (Espacio MCGT).',
+        timeCost: 'Consulta inmediata una vez publicado el tablero.',
+        risk: 'MEDIO: La frescura de los datos depende totalmente de cuándo fue la última carga manual en los pasos anteriores.'
+      }
+    };
+
+    const CONNECTIONS_ACTUAL = [
+      { from: 'node-a1', to: 'node-a2', color: '#1e40af', animated: false },
+      { from: 'node-a2', to: 'node-a3', color: '#b45309', animated: true },
+      { from: 'node-a3', to: 'node-a4', color: '#b45309', animated: true },
+      { from: 'node-b1', to: 'node-b2', color: '#6d28d9', animated: false },
+      { from: 'node-b2', to: 'node-b3', color: '#6d28d9', animated: true },
+      { from: 'node-b3', to: 'node-b4', color: '#047857', animated: false }
+    ];
+
+    const CONNECTIONS_AZURE = [
+      { from: 'az-src-commcare', to: 'az-engine', color: '#0284c7', animated: true },
+      { from: 'az-engine', to: 'az-sql', color: '#047857', animated: true },
+      { from: 'az-sql', to: 'az-fabric', color: '#1e40af', animated: true },
+      { from: 'az-src-sp', to: 'az-fabric', color: '#6d28d9', animated: true, curvedBottom: true }
+    ];
+
+    let activeActualNode = 'a4';
+
+    // =========================================================================
+    // CAMBIO DE VISTAS PRINCIPALES
+    // =========================================================================
+    function switchView(viewName) {
+      ['actual', 'azure', 'justificacion'].forEach(v => {
+        document.getElementById(`view-${v}`).classList.toggle('hidden', v !== viewName);
+        const btn = document.getElementById(`btn-view-${v}`);
+        if (v === viewName) {
+          btn.classList.add('bg-white', 'text-slate-900', 'shadow-xs', 'font-semibold');
+          btn.classList.remove('text-slate-600', 'font-medium');
+        } else {
+          btn.classList.remove('bg-white', 'text-slate-900', 'shadow-xs', 'font-semibold');
+          btn.classList.add('text-slate-600', 'font-medium');
+        }
+      });
+
+      if (viewName === 'actual') {
+        requestAnimationFrame(() => drawHorizontalArrows('actual-canvas', 'svg-actual', CONNECTIONS_ACTUAL));
+      } else if (viewName === 'azure') {
+        requestAnimationFrame(() => drawHorizontalArrows('azure-canvas', 'svg-azure', CONNECTIONS_AZURE));
+      }
+    }
+
+    // =========================================================================
+    // SELECCIÓN Y RENDER DEL INSPECTOR EN VISTA 1
+    // =========================================================================
+    function selectActualNode(nodeId) {
+      activeActualNode = nodeId;
+
+      document.querySelectorAll('.etl-node').forEach(el => {
+        el.classList.remove('etl-node-active', 'ring-institucional-600');
+      });
+      const target = document.getElementById(`node-${nodeId}`);
+      if (target) {
+        target.classList.add('etl-node-active', 'ring-institucional-600');
+      }
+
+      const data = ACTUAL_NODES[nodeId];
+      const inspector = document.getElementById('actual-inspector');
+      inspector.innerHTML = `
+        <div class="flex items-center justify-between gap-2">
+          <span class="px-2.5 py-1 rounded-full text-xs font-bold ${data.badgeClass}">${data.route}</span>
+          <span class="text-[11px] font-semibold text-slate-400">${data.stage}</span>
+        </div>
+
+        <h2 class="font-display text-lg font-extrabold text-slate-900 mt-3 leading-snug">${data.title}</h2>
+
+        <div class="mt-4 space-y-3.5 text-xs sm:text-sm">
+          <div class="bg-slate-50 rounded-xl p-3.5 border border-slate-200/80">
+            <span class="text-[11px] font-bold uppercase tracking-wider text-slate-500 block mb-1">¿Qué ocurre en este paso?</span>
+            <p class="text-slate-700 leading-relaxed text-xs">${data.whatHappens}</p>
+          </div>
+
+          <div class="grid grid-cols-1 gap-2.5 text-xs">
+            <div class="p-3 rounded-xl border border-slate-200 bg-white">
+              <span class="font-bold text-slate-800 block">Responsable / Actor:</span>
+              <span class="text-slate-600 mt-0.5 block">${data.who}</span>
+            </div>
+            <div class="p-3 rounded-xl border border-slate-200 bg-white">
+              <span class="font-bold text-slate-800 block">Herramientas involucradas:</span>
+              <span class="text-slate-600 mt-0.5 block">${data.tools}</span>
+            </div>
+            <div class="p-3 rounded-xl border border-slate-200 bg-white">
+              <span class="font-bold text-slate-800 block">Tiempo / Frecuencia:</span>
+              <span class="text-slate-600 mt-0.5 block">${data.timeCost}</span>
+            </div>
+          </div>
+
+          <div class="rounded-xl p-3.5 border border-amber-200 bg-amber-50/70">
+            <span class="text-[11px] font-extrabold uppercase tracking-wider text-amber-800 block mb-1">Evaluación de Riesgo Operativo</span>
+            <p class="text-xs text-slate-800 leading-relaxed">${data.risk}</p>
+          </div>
+        </div>
+      `;
+    }
+
+    // =========================================================================
+    // DIBUJO DE FLECHAS SVG ENTRE NODOS
+    // =========================================================================
+    function drawHorizontalArrows(canvasId, svgId, connections) {
+      const canvas = document.getElementById(canvasId);
+      const svg = document.getElementById(svgId);
+      if (!canvas || !svg) return;
+
+      const rect = canvas.getBoundingClientRect();
+      if (rect.width === 0 || rect.height === 0) return;
+
+      svg.setAttribute('viewBox', `0 0 ${rect.width} ${rect.height}`);
+      svg.innerHTML = `
+        <defs>
+          <marker id="arr-blue-${svgId}" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+            <path d="M 0 1 L 10 5 L 0 9 z" fill="#1e40af" />
+          </marker>
+          <marker id="arr-amber-${svgId}" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+            <path d="M 0 1 L 10 5 L 0 9 z" fill="#b45309" />
+          </marker>
+          <marker id="arr-purple-${svgId}" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+            <path d="M 0 1 L 10 5 L 0 9 z" fill="#6d28d9" />
+          </marker>
+          <marker id="arr-green-${svgId}" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+            <path d="M 0 1 L 10 5 L 0 9 z" fill="#047857" />
+          </marker>
+          <marker id="arr-azure-${svgId}" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+            <path d="M 0 1 L 10 5 L 0 9 z" fill="#0284c7" />
+          </marker>
+        </defs>
+      `;
+
+      connections.forEach(conn => {
+        const elFrom = document.getElementById(conn.from);
+        const elTo = document.getElementById(conn.to);
+        if (!elFrom || !elTo) return;
+
+        const r1 = elFrom.getBoundingClientRect();
+        const r2 = elTo.getBoundingClientRect();
+
+        const x1 = r1.right - rect.left;
+        const y1 = r1.top - rect.top + r1.height / 2;
+        const x2 = r2.left - rect.left - 3;
+        const y2 = r2.top - rect.top + r2.height / 2;
+
+        let pathD = '';
+        if (conn.curvedBottom) {
+          const yIn = r2.top - rect.top + r2.height * 0.78;
+          const midX = (x1 + x2) / 2;
+          pathD = `M ${x1} ${y1} C ${midX} ${y1}, ${midX} ${yIn}, ${x2} ${yIn}`;
+        } else {
+          const midX = (x1 + x2) / 2;
+          pathD = `M ${x1} ${y1} C ${midX} ${y1}, ${midX} ${y2}, ${x2} ${y2}`;
+        }
+
+        let marker = `url(#arr-blue-${svgId})`;
+        if (conn.color === '#b45309') marker = `url(#arr-amber-${svgId})`;
+        if (conn.color === '#6d28d9') marker = `url(#arr-purple-${svgId})`;
+        if (conn.color === '#047857') marker = `url(#arr-green-${svgId})`;
+        if (conn.color === '#0284c7') marker = `url(#arr-azure-${svgId})`;
+
+        const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+        path.setAttribute('d', pathD);
+        path.setAttribute('fill', 'none');
+        path.setAttribute('stroke', conn.color);
+        path.setAttribute('stroke-width', '2.5');
+        if (conn.animated) path.classList.add('svg-flow-animated');
+        path.setAttribute('marker-end', marker);
+
+        svg.appendChild(path);
+      });
+    }
+
+    // =========================================================================
+    // COPIAR RESUMEN EJECUTIVO AL PORTAPAPELES
+    // =========================================================================
+    function copyExecutiveSummary() {
+      const memoText = `ASUNTO: Solicitud de aprobación de infraestructura ligera en Microsoft Azure para automatización de datos (Consorcio Paz y Desarrollo — Workspace MCGT)
+
+Estimado equipo directivo / administrativo:
+
+Con el objetivo de garantizar la continuidad operativa, integridad y actualización oportuna de los tableros de seguimiento del Consorcio Paz y Desarrollo (Mercy Corps, ADRI y APODIP) en Microsoft Fabric (espacio MCGT), solicitamos la aprobación para habilitar servicios ligeros en Microsoft Azure.
+
+1. SITUACIÓN ACTUAL Y RIESGOS OPERATIVOS:
+- Extracción manual: Actualmente los datos de los 27 formularios operativos en CommCare deben descargarse manualmente en múltiples archivos Excel (.xlsx), procesarse localmente en Power BI Desktop y republicarse cada vez.
+- Punto único de falla: La carga hacia el espacio MCGT en Microsoft Fabric depende exclusivamente de una estación de trabajo local y una única cuenta Power BI Pro.
+- Consolidación del consorcio: El cruce entre CommCare y las tres SharePoint Lists de validación de indicadores (Mercy Corps, ADRI y APODIP) exige sincronizaciones y republicaciones manuales frecuentes.
+
+2. SOLUCIÓN PROPUESTA CON AZURE:
+- Habilitar una base de datos administrada Azure SQL Database (nivel básico/estándar ligero) junto con una instancia de ejecución programada (Azure VM ligera / Container) para correr la herramienta oficial CommCare Data Export Tool (DET).
+- Esto permitirá extraer automáticamente los datos de CommCare hacia Azure SQL y conectar directamente Microsoft Fabric (espacio MCGT) y SharePoint Online mediante actualización programada (Scheduled Refresh), eliminando el procesamiento manual de archivos Excel y asegurando disponibilidad continua para la toma de decisiones del consorcio.`;
+
+      const textarea = document.createElement('textarea');
+      textarea.value = memoText;
+      textarea.style.position = 'fixed';
+      textarea.style.opacity = '0';
+      document.body.appendChild(textarea);
+      textarea.select();
+      try {
+        document.execCommand('copy');
+        const feedback = document.getElementById('copy-feedback');
+        feedback.classList.remove('hidden');
+        setTimeout(() => feedback.classList.add('hidden'), 4000);
+      } catch (err) {
+        console.error('No se pudo copiar el texto', err);
+      }
+      document.body.removeChild(textarea);
+    }
+
+    // =========================================================================
+    // INICIALIZACIÓN
+    // =========================================================================
+    window.addEventListener('DOMContentLoaded', () => {
+      selectActualNode('a4');
+      setTimeout(() => {
+        drawHorizontalArrows('actual-canvas', 'svg-actual', CONNECTIONS_ACTUAL);
+      }, 100);
+    });
+
+    window.addEventListener('resize', () => {
+      if (!document.getElementById('view-actual').classList.contains('hidden')) {
+        drawHorizontalArrows('actual-canvas', 'svg-actual', CONNECTIONS_ACTUAL);
+      }
+      if (!document.getElementById('view-azure').classList.contains('hidden')) {
+        drawHorizontalArrows('azure-canvas', 'svg-azure', CONNECTIONS_AZURE);
+      }
+    });
+  </script>
+</body>
+</html>
